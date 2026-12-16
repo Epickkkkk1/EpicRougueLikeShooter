@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LastCoordinate.Prototype
+{
+    public static class Art
+    {
+        public const int PixelsPerUnit = 16;
+
+        static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
+
+        // Grey levels for the hand-drawn stills: '.' is clear, '1'..'5' run from outline to highlight.
+        // The stills are grey so the renderer tint gives the hue and the hurt flash still reads as white.
+        static readonly float[] Shades = { 0f, 0.22f, 0.42f, 0.62f, 0.82f, 1f };
+
+        // Mech, 16 x 16 px = 1 unit across: head with visor, shoulder plates, arms, legs and feet.
+        static readonly string[] MechRows =
+        {
+            ".....111111.....",
+            ".....133331.....",
+            ".....145541.....",
+            ".11111222211111.",
+            "1333314444133331",
+            "1344313553134431",
+            "1233213333123321",
+            ".11111322311111.",
+            ".131.133331.131.",
+            ".131.122221.131.",
+            ".11113222231111.",
+            "....131..131....",
+            "....131..131....",
+            "....131..131....",
+            "...1331..1331...",
+            "...1111..1111...",
+        };
+
+        // Normal enemy, 16 x 16 px drawn at scale 0.8: horned crawler with eyes, teeth and legs.
+        static readonly string[] NormalEnemyRows =
+        {
+            "..1..........1..",
+            "..11..1111..11..",
+            "...1113333111...",
+            "..133333333331..",
+            ".13344444444331.",
+            ".13455444455431.",
+            "1344514444154431",
+            "1344444444444431",
+            "1334111111114331",
+            "1334151551514331",
+            ".13341111114331.",
+            ".12333333333321.",
+            "..122333333221..",
+            "...1122222211...",
+            "..1.1.1111.1.1..",
+            ".1..1......1..1.",
+        };
+
+        // One cannon housing, 10 x 4 px = 0.625 x 0.25 units, barrel toward +x (the aim).
+        static readonly string[] CannonHousingRows =
+        {
+            ".11111....",
+            "1444213331",
+            "1333212221",
+            ".11111....",
+        };
+
+        // Cannon shot, 8 x 8 px = 0.5 units, drawn at size * 2 so draw size 0.35 is 0.35 across.
+        // Bright face toward +x; the shot is turned to its flight direction.
+        static readonly string[] CannonShotRows =
+        {
+            "..2222..",
+            ".233442.",
+            "23445542",
+            "23455552",
+            "23455552",
+            "23445542",
+            ".233442.",
+            "..2222..",
+        };
+
+        public static Sprite MechBody() => Pixels("mech", MechRows);
+        public static Sprite NormalEnemy() => Pixels("normal-enemy", NormalEnemyRows);
+        public static Sprite CannonHousing() => Pixels("cannon-housing", CannonHousingRows);
+        public static Sprite CannonShot() => Pixels("cannon-shot", CannonShotRows);
+
+        public static Sprite Circle(int size = 16) => Shape("circle" + size, size, (x, y) =>
+        {
+            float c = (size - 1) / 2f;
+            float dx = x - c, dy = y - c;
+            return dx * dx + dy * dy <= c * c + 0.5f;
+        });
+
+        public static Sprite Square(int size = 16) => Shape("square" + size, size, (x, y) => true);
+
+        public static Sprite Diamond(int size = 16) => Shape("diamond" + size, size, (x, y) =>
+        {
+            float c = (size - 1) / 2f;
+            return Mathf.Abs(x - c) + Mathf.Abs(y - c) <= c + 0.5f;
+        });
+
+        // Ground mark for a Brand: faint fill with a solid rim. size px across.
+        public static Sprite Disc(int size = 32)
+        {
+            string key = "disc" + size;
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var tex = NewTexture(size, size);
+            var px = new Color32[size * size];
+            float c = (size - 1) / 2f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                byte a = d > c + 0.5f ? (byte)0 : d > c - 1.5f ? (byte)255 : (byte)70;
+                px[y * size + x] = new Color32(255, 255, 255, a);
+            }
+            return Finish(key, tex, px, size, size, new Vector2(0.5f, 0.5f));
+        }
+
+        // Ground mark for a Fan: a wedge of the given angle, apex at the pivot, pointing toward +x.
+        // radius px long, so the world length is radius / PixelsPerUnit * scale.
+        public static Sprite Wedge(int radius = 64, float degrees = 80f)
+        {
+            string key = $"wedge{radius}_{degrees:0}";
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            float half = degrees * 0.5f * Mathf.Deg2Rad;
+            int w = radius;
+            int h = 2 * Mathf.CeilToInt(radius * Mathf.Sin(half)) + 2;
+            var tex = NewTexture(w, h);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float dx = x + 0.5f, dy = y + 0.5f - h * 0.5f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float ang = Mathf.Atan2(Mathf.Abs(dy), dx);
+                byte a;
+                if (r > radius || ang > half) a = 0;
+                else if (r > radius - 1.5f || (half - ang) * r < 1.5f) a = 255;
+                else a = 60;
+                px[y * w + x] = new Color32(255, 255, 255, a);
+            }
+            return Finish(key, tex, px, w, h, new Vector2(0f, 0.5f));
+        }
+
+        public static Sprite Checker()
+        {
+            const string key = "checker";
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            const int size = PixelsPerUnit * 2;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Repeat
+            };
+            var dark = new Color32(28, 30, 38, 255);
+            var light = new Color32(34, 37, 46, 255);
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                px[y * size + x] = ((x / PixelsPerUnit) + (y / PixelsPerUnit)) % 2 == 0 ? dark : light;
+            tex.SetPixels32(px);
+            tex.Apply();
+            var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), PixelsPerUnit, 0, SpriteMeshType.FullRect);
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        public static SpriteRenderer MakeSprite(string name, Sprite sprite, Color color, Transform parent, int order, float scale = 1f)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = new Vector3(scale, scale, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.color = color;
+            sr.sortingOrder = order;
+            return sr;
+        }
+
+        static Sprite Pixels(string key, string[] rows)
+        {
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            int h = rows.Length, w = rows[0].Length;
+            var tex = NewTexture(w, h);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                // Rows are written top-down; texture rows run bottom-up.
+                string row = rows[h - 1 - y];
+                for (int x = 0; x < w; x++)
+                {
+                    char c = row[x];
+                    if (c == '.') { px[y * w + x] = new Color32(0, 0, 0, 0); continue; }
+                    byte v = (byte)Mathf.RoundToInt(Shades[c - '0'] * 255f);
+                    px[y * w + x] = new Color32(v, v, v, 255);
+                }
+            }
+            return Finish(key, tex, px, w, h, new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite Shape(string key, int size, Func<int, int, bool> fill)
+        {
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var tex = NewTexture(size, size);
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                px[y * size + x] = fill(x, y) ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+            return Finish(key, tex, px, size, size, new Vector2(0.5f, 0.5f));
+        }
+
+        static Texture2D NewTexture(int w, int h) => new Texture2D(w, h, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        static Sprite Finish(string key, Texture2D tex, Color32[] px, int w, int h, Vector2 pivot)
+        {
+            tex.SetPixels32(px);
+            tex.Apply();
+            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), pivot, PixelsPerUnit, 0, SpriteMeshType.FullRect);
+            Cache[key] = sprite;
+            return sprite;
+        }
+    }
+}
