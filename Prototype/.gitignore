@@ -1,0 +1,15 @@
+LastCoordinate_Prototype/[Ll]ibrary/
+LastCoordinate_Prototype/[Tt]emp/
+LastCoordinate_Prototype/[Oo]bj/
+LastCoordinate_Prototype/[Ll]ogs/
+LastCoordinate_Prototype/[Uu]ser[Ss]ettings/
+LastCoordinate_Prototype/*.csproj
+LastCoordinate_Prototype/*.sln
+Build/
+*.log
+art_gen/__pycache__/
+*.pyc
+swarm/arm-a/compile/
+swarm/arm-b/compile/
+swarm/arm-c/compile/
+swarm/cut-cannon.exe

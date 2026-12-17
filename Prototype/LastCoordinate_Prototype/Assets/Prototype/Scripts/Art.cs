@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace LastCoordinate.Prototype
@@ -7,6 +8,7 @@ namespace LastCoordinate.Prototype
     public static class Art
     {
         public const int PixelsPerUnit = 16;
+        public const float CannonPodLength = 1.05f;
 
         static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
@@ -81,7 +83,21 @@ namespace LastCoordinate.Prototype
 
         public static Sprite MechBody() => Pixels("mech", MechRows);
         public static Sprite NormalEnemy() => Pixels("normal-enemy", NormalEnemyRows);
-        public static Sprite CannonHousing() => Pixels("cannon-housing", CannonHousingRows);
+        public static Sprite CannonHousing()
+        {
+            const string key = "cannon-pod";
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var path = Path.Combine(Application.streamingAssetsPath, "cannon-pod.png");
+            if (!File.Exists(path)) return Pixels("cannon-housing", CannonHousingRows);
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(File.ReadAllBytes(path))) return Pixels("cannon-housing", CannonHousingRows);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            float ppu = tex.width / CannonPodLength;
+            var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
+            Cache[key] = sprite;
+            return sprite;
+        }
         public static Sprite CannonShot() => Pixels("cannon-shot", CannonShotRows);
 
         public static Sprite Circle(int size = 16) => Shape("circle" + size, size, (x, y) =>

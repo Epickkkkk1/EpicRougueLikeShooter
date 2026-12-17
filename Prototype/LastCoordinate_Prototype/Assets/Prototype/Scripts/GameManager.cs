@@ -1798,16 +1798,18 @@ namespace LastCoordinate.Prototype
             var enemySize = WorldSize(other.sr);
             Check("still-normal-enemy", other.sr.sprite == Art.NormalEnemy() && Near(enemySize.x, 0.8f), $"size {enemySize}");
             bool housingsOk = player.housings.Count == 2 && player.housings.All(h =>
-                h.sprite == Art.CannonHousing() && Near(WorldSize(h).x, 0.625f) && Near(WorldSize(h).y, 0.25f));
-            Check("still-twin-housings", housingsOk, "two 0.625 x 0.25 housings expected");
+                h.sprite == Art.CannonHousing() && Near(WorldSize(h).x, Art.CannonPodLength, 0.02f));
+            Check("still-twin-housings", housingsOk, "two pod cannons expected");
             float aimAngle = Mathf.Atan2(player.aimDir.y, player.aimDir.x) * Mathf.Rad2Deg;
             Check("still-housings-turn-with-cursor", Mathf.Abs(Mathf.DeltaAngle(player.housings[0].transform.eulerAngles.z, aimAngle)) < 0.5f,
                 $"housing {player.housings[0].transform.eulerAngles.z:0.#} aim {aimAngle:0.#}");
             bool shotOk = shot != null && !shot.dead && shot.t.GetComponent<SpriteRenderer>().sprite == Art.CannonShot() && Near(DrawnRadius(shot) * 2f, 0.35f, 0.001f);
             Check("still-cannon-shot", shotOk, "cannon shot in flight with draw size 0.35 expected");
-            var sprites = new[] { Art.MechBody(), Art.NormalEnemy(), Art.CannonHousing(), Art.CannonShot() };
-            Check("stills-16ppu-point-filter", sprites.All(sp => sp.pixelsPerUnit == 16f && sp.texture.filterMode == FilterMode.Point),
-                "16 pixels per unit, point filter expected");
+            var sprites = new[] { Art.MechBody(), Art.NormalEnemy(), Art.CannonShot() };
+            Check("stills-16ppu-point-filter",
+                sprites.All(sp => sp.pixelsPerUnit == 16f && sp.texture.filterMode == FilterMode.Point)
+                && Art.CannonHousing().texture.filterMode == FilterMode.Point,
+                "point filter expected");
             var elite = Place(EnemyKind.Elite, new Vector2(-6f, -3f));
             var ranged = Place(EnemyKind.Ranged, new Vector2(-2f, -4f));
             ranged.shootCooldown = 999f;

@@ -30,7 +30,6 @@ namespace LastCoordinate.Prototype
 
         static readonly Color BodyColor = new Color(0.35f, 0.85f, 1f);
         static readonly Color OverdriveColor = new Color(1f, 0.85f, 0.2f);
-        static readonly Color HousingColor = new Color(0.75f, 0.8f, 0.85f);
 
         public readonly PlayerStats stats = new PlayerStats();
         public readonly List<Weapon> weapons = new List<Weapon>();
@@ -65,10 +64,10 @@ namespace LastCoordinate.Prototype
             body = Art.MakeSprite("Mech", Art.MechBody(), BodyColor, t, 20);
             aimPivot = new GameObject("Cannons").transform;
             aimPivot.SetParent(t, false);
-            foreach (float side in new[] { 0.3f, -0.3f })
+            foreach (float side in new[] { 0.28f, -0.28f })
             {
-                var housing = Art.MakeSprite("CannonHousing", Art.CannonHousing(), HousingColor, aimPivot, 21);
-                housing.transform.localPosition = new Vector3(0.35f, side, 0f);
+                var housing = Art.MakeSprite("CannonHousing", Art.CannonHousing(), Color.white, aimPivot, 21);
+                housing.transform.localPosition = new Vector3(0.05f + Art.CannonPodLength * 0.5f, side, 0f);
                 housings.Add(housing);
             }
             hp = stats.maxHp;
@@ -76,7 +75,7 @@ namespace LastCoordinate.Prototype
         }
 
         public Vector2 CannonMuzzle(int side) =>
-            pos + (Vector2)(aimPivot.rotation * new Vector3(0.65f, side == 0 ? 0.3f : -0.3f, 0f));
+            pos + (Vector2)(aimPivot.rotation * new Vector3(0.05f + Art.CannonPodLength, side == 0 ? 0.28f : -0.28f, 0f));
 
         public void Tick(float dt, Vector2 move, bool dashPressed, Vector2 aimWorld, GameManager gm)
         {
