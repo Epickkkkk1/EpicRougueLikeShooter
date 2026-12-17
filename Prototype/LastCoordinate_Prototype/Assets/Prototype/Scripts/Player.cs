@@ -51,6 +51,17 @@ namespace LastCoordinate.Prototype
         public int pierceBonus;
         public bool pierceCardOffered;
 
+        public float animTime;
+        public int frame;
+        public string facing = "side +x";
+        public readonly float[] cannonCycle = { -1f, -1f };
+        public readonly int[] cannonFrame = { 0, 0 };
+
+        public void NoteCannonFired(int side)
+        {
+            if (side >= 0 && side < cannonCycle.Length) cannonCycle[side] = 0f;
+        }
+
         public bool OverdriveActive => overdriveLeft > 0f;
         public bool Dashing => dashLeft > 0f;
         public float DamageMult => stats.damageMult * (OverdriveActive ? 1.5f : 1f);

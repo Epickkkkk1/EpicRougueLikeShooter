@@ -94,9 +94,12 @@ namespace LastCoordinate.Prototype
             {
                 gm.SpawnBullet(p.CannonMuzzle(0), p.aimDir, 14f, Damage(level) * p.DamageMult, TravelRange, pierce, HitRadius, color, DrawSize, source: Id, sprite: Art.CannonShot());
                 gm.SpawnBullet(p.CannonMuzzle(1), p.aimDir, 14f, Damage(level) * p.DamageMult, TravelRange, pierce, HitRadius, color, DrawSize, source: Id, sprite: Art.CannonShot());
+                p.NoteCannonFired(0);
+                p.NoteCannonFired(1);
                 return;
             }
             gm.SpawnBullet(p.CannonMuzzle(side), p.aimDir, 14f, Damage(level) * p.DamageMult, TravelRange, pierce, HitRadius, color, DrawSize, source: Id, sprite: Art.CannonShot());
+            p.NoteCannonFired(side);
             side = 1 - side;
         }
     }

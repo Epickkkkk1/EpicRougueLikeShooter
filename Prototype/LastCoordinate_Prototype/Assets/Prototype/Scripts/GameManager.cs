@@ -332,6 +332,7 @@ namespace LastCoordinate.Prototype
             UpdateProjectiles(dt);
             UpdateGems(dt);
             UpdateFx(dt);
+            ApplyFrames(dt);
             RemoveDead();
 
             if (player.hp <= 0f)
@@ -399,17 +400,17 @@ namespace LastCoordinate.Prototype
             {
                 case EnemyKind.Elite:
                     e.maxHp = 160f; e.speed = 1.9f; e.radius = 0.8f; e.contactDamage = 20f; e.xp = 15;
-                    e.color = new Color(0.65f, 0.3f, 0.9f); sprite = Art.Square(); scale = 1.6f;
+                    e.color = new Color(0.65f, 0.3f, 0.9f); sprite = Art.EliteBody(); scale = 1.6f;
                     break;
                 case EnemyKind.Ranged:
                     e.maxHp = 22f; e.speed = 2.3f; e.radius = 0.45f; e.contactDamage = 6f; e.xp = 3;
-                    e.color = new Color(1f, 0.6f, 0.2f); sprite = Art.Diamond(); scale = 0.9f;
+                    e.color = new Color(1f, 0.6f, 0.2f); sprite = Art.RangedBody(); scale = 0.9f;
                     e.shootCooldown = 1.5f + (float)rng.NextDouble();
                     break;
                 case EnemyKind.Boss:
-                    // Circle sprite is 1 unit across, so scale 2.5 has radius 1.25. HP stays ~800 (no time scale).
+                    // The still is 1 unit wide, so scale 2.5 draws 2.5 across. Hit radius stays 1.25.
                     e.maxHp = 800f; e.speed = 1.4f; e.radius = BossRadius; e.contactDamage = 40f; e.xp = 15;
-                    e.color = new Color(0.55f, 0f, 0.55f); sprite = Art.Circle(); scale = BossRadius * 2f;
+                    e.color = new Color(0.55f, 0f, 0.55f); sprite = Art.BossFront(); scale = BossRadius * 2f;
                     break;
                 default:
                     e.maxHp = 10f; e.speed = 2.6f; e.radius = 0.4f; e.contactDamage = 8f; e.xp = 1;
@@ -580,6 +581,7 @@ namespace LastCoordinate.Prototype
                 {
                     vel = dir * e.speed;
                 }
+                e.facingVel = vel;
 
                 Query(e.pos, e.radius + 0.9f, nearby);
                 var push = Vector2.zero;
@@ -990,6 +992,206 @@ namespace LastCoordinate.Prototype
             Log($"level {level} picked: {option.title}");
             if (pendingLevelUps > 0) OpenLevelUp();
             else SetPhase(Phase.Playing);
+        }
+
+        // ---------------------------------------------------------------- frames
+
+        // The still checks read frame 0. The lineup samples the cannon shot after it has already
+        // flown, so the cycles stay on that frame until the lineup is finished.
+        void ApplyFrames(float dt)
+        {
+            if (lineupActive) return;
+            ApplyMechFrame(dt);
+            ApplyCannonFrames(dt);
+            for (int i = 0; i < enemies.Count; i++)
+                if (!enemies[i].dead) ApplyEnemyFrame(enemies[i], dt);
+            for (int i = 0; i < projectiles.Count; i++)
+                ApplyShotFrame(projectiles[i], dt);
+        }
+
+        void ApplyMechFrame(float dt)
+        {
+            var vel = player.pos - player.prevPos;
+            var body = player.body;
+            if (vel.sqrMagnitude < 1e-8f)
+            {
+                player.frame = 0;
+                player.facing = "side +x";
+                body.sprite = Art.MechBody();
+                body.flipX = false;
+                return;
+            }
+            if (Mathf.Abs(vel.y) > Mathf.Abs(vel.x))
+            {
+                player.frame = 0;
+                bool front = vel.y < 0f;
+                player.facing = front ? "front" : "back";
+                body.sprite = front ? Art.MechFront() : Art.MechBack();
+                body.flipX = false;
+                return;
+            }
+            player.animTime += dt;
+            player.frame = Mathf.FloorToInt(player.animTime * Art.FramesPerSecond) % Art.FrameCount;
+            bool right = vel.x >= 0f;
+            player.facing = right ? "side +x" : "side -x";
+            body.sprite = Art.MechSide(player.frame);
+            body.flipX = !right;
+        }
+
+        void ApplyCannonFrames(float dt)
+        {
+            int n = Mathf.Min(player.housings.Count, player.cannonCycle.Length);
+            for (int i = 0; i < n; i++)
+            {
+                var housing = player.housings[i];
+                if (player.cannonCycle[i] < 0f)
+                {
+                    player.cannonFrame[i] = 0;
+                    housing.sprite = Art.CannonHousing();
+                    continue;
+                }
+                player.cannonCycle[i] += dt;
+                int frame = Mathf.FloorToInt(player.cannonCycle[i] * Art.FramesPerSecond);
+                if (frame >= Art.FrameCount)
+                {
+                    player.cannonCycle[i] = -1f;
+                    player.cannonFrame[i] = 0;
+                    housing.sprite = Art.CannonHousing();
+                    continue;
+                }
+                player.cannonFrame[i] = frame;
+                housing.sprite = Art.CannonFire(frame);
+            }
+        }
+
+        void ApplyEnemyFrame(Enemy e, float dt)
+        {
+            if (e.kind == EnemyKind.Boss)
+            {
+                ShowBoss(e);
+                return;
+            }
+            var vel = e.facingVel;
+            if (vel.sqrMagnitude < 1e-8f)
+            {
+                Show(e, 0, "side +x", SideSprite(e, 0), false);
+                return;
+            }
+            if (Mathf.Abs(vel.y) > Mathf.Abs(vel.x))
+            {
+                bool front = vel.y < 0f;
+                Show(e, 0, front ? "front" : "back", front ? FrontSprite(e) : BackSprite(e), false);
+                return;
+            }
+            e.animTime += dt;
+            int frame = Mathf.FloorToInt(e.animTime * Art.FramesPerSecond) % Art.FrameCount;
+            bool right = vel.x >= 0f;
+            Show(e, frame, right ? "side +x" : "side -x", SideSprite(e, frame), !right);
+        }
+
+        void ShowBoss(Enemy e)
+        {
+            var vel = e.facingVel;
+            if (vel.sqrMagnitude < 1e-8f || Mathf.Abs(vel.y) > Mathf.Abs(vel.x))
+            {
+                bool front = vel.sqrMagnitude < 1e-8f || vel.y < 0f;
+                Show(e, 0, front ? "front" : "back", front ? Art.BossFront() : Art.BossBack(), false);
+                return;
+            }
+            bool right = vel.x >= 0f;
+            Show(e, 0, right ? "side +x" : "side -x", Art.BossSide(), !right);
+        }
+
+        static void Show(Enemy e, int frame, string facing, Sprite sprite, bool flip)
+        {
+            e.frame = frame;
+            e.facing = facing;
+            e.sr.sprite = sprite;
+            e.sr.flipX = flip;
+        }
+
+        static Sprite SideSprite(Enemy e, int frame)
+        {
+            switch (e.kind)
+            {
+                case EnemyKind.Elite: return Art.EliteSide(frame);
+                case EnemyKind.Ranged: return Art.RangedSide(frame);
+                default: return Art.NormalSide(frame);
+            }
+        }
+
+        static Sprite FrontSprite(Enemy e)
+        {
+            switch (e.kind)
+            {
+                case EnemyKind.Elite: return Art.EliteFront();
+                case EnemyKind.Ranged: return Art.RangedFront();
+                default: return Art.HostileFront();
+            }
+        }
+
+        static Sprite BackSprite(Enemy e)
+        {
+            switch (e.kind)
+            {
+                case EnemyKind.Elite: return Art.EliteBack();
+                case EnemyKind.Ranged: return Art.RangedBack();
+                default: return Art.HostileBack();
+            }
+        }
+
+        void ApplyShotFrame(Projectile p, float dt)
+        {
+            if (p.dead || p.hostile || p.source != WeaponId.Cannons) return;
+            p.age += dt;
+            int frame = Mathf.FloorToInt(p.age * Art.FramesPerSecond) % Art.FrameCount;
+            p.frame = frame;
+            var sr = p.t.GetComponent<SpriteRenderer>();
+            if (sr != null) sr.sprite = Art.CannonShotFrame(frame);
+        }
+
+        static string SubjectName(EnemyKind kind)
+        {
+            switch (kind)
+            {
+                case EnemyKind.Elite: return "Elite";
+                case EnemyKind.Ranged: return "Ranged";
+                case EnemyKind.Boss: return "Boss";
+                default: return "Hostile";
+            }
+        }
+
+        string FrameReadout()
+        {
+            var lines = new List<string>
+            {
+                $"Frames {Art.FramesPerSecond:0}/s temporary",
+                $"Mech {player.facing} frame {player.frame}",
+                $"Cannon 0 frame {player.cannonFrame[0]}    Cannon 1 frame {player.cannonFrame[1]}"
+            };
+            var boss = LivingBoss();
+            if (boss != null) lines.Add($"Boss {boss.facing} frame {boss.frame}");
+            int shown = 0, extra = 0;
+            for (int i = enemies.Count - 1; i >= 0; i--)
+            {
+                var e = enemies[i];
+                if (e.dead || e.kind == EnemyKind.Boss) continue;
+                if (shown >= 5) { extra++; continue; }
+                lines.Add($"{SubjectName(e.kind)} {e.facing} frame {e.frame}");
+                shown++;
+            }
+            if (extra > 0) lines.Add($"+ {extra} more");
+            int shots = 0, moreShots = 0;
+            for (int i = projectiles.Count - 1; i >= 0; i--)
+            {
+                var p = projectiles[i];
+                if (p.dead || p.hostile || p.source != WeaponId.Cannons) continue;
+                if (shots >= 3) { moreShots++; continue; }
+                lines.Add($"Cannon shot frame {p.frame}");
+                shots++;
+            }
+            if (moreShots > 0) lines.Add($"+ {moreShots} cannon shots");
+            return string.Join("\n", lines);
         }
 
         // ---------------------------------------------------------------- autotest
@@ -1813,8 +2015,13 @@ namespace LastCoordinate.Prototype
             var elite = Place(EnemyKind.Elite, new Vector2(-6f, -3f));
             var ranged = Place(EnemyKind.Ranged, new Vector2(-2f, -4f));
             ranged.shootCooldown = 999f;
-            Check("other-bodies-keep-shapes", elite.sr.sprite == Art.Square() && ranged.sr.sprite == Art.Diamond(),
-                "elite square and ranged diamond expected");
+            var eliteSize = WorldSize(elite.sr);
+            var rangedSize = WorldSize(ranged.sr);
+            Check("other-bodies-keep-shapes",
+                elite.sr.sprite == Art.EliteBody() && ranged.sr.sprite == Art.RangedBody()
+                && Near(eliteSize.x, 1.6f) && Near(eliteSize.y, 1.6f)
+                && Near(rangedSize.x, 0.9f) && Near(rangedSize.y, 0.9f),
+                $"elite {eliteSize} ranged {rangedSize}");
         }
 
         void SetupBossCapture()
@@ -2027,6 +2234,8 @@ namespace LastCoordinate.Prototype
                 $"Enemy shots {enemyShots}: met the Mech {enemyShotHits} at Hit radius {EnemyShotHitRadius:0.00}\n" +
                 $"    if Hit radius were the Drawn circle ({EnemyShotDrawnRadius:0.000}): would meet {enemyShotWouldHit} (+{enemyShotWouldHit - enemyShotHits})\n" +
                 $"Boss attacks: Brand locked {brandsLocked}, caught the Mech {brandsLanded}   Fan volleys {fanVolleys}, shots met the Mech {fanShotHits}";
+            if (phase == Phase.Playing)
+                bottom += "\n" + FrameReadout();
 
             float topH = debugText.CalcHeight(new GUIContent(top), pw);
             float bottomH = debugText.CalcHeight(new GUIContent(bottom), pw);
