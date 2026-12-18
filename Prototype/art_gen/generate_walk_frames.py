@@ -19,7 +19,7 @@ at 16 pixels per unit and scale 0.8 it would be 6.4 world units wide and fail
 the normal-hostile still. Slicing it back into cells matches the eight PNGs.
 The runtime loads the eight files so each sprite's width is one cell.
 
-12 frames a second is temporary. It is not the final seconds-per-frame.
+The cycle runs at 12 frames a second.
 
 The generator has no ranged-hostile still. The ranged cycle below is drawn in
 the same palette so the live check can lock a picture. It is not a make_* still.
@@ -378,6 +378,118 @@ def cannon_frames(pod):
     return frames
 
 
+def weapon_fire_frames(src):
+    """Recoil everything left of the muzzle. Frame 0 is the generator still."""
+    w, h = src.w, src.h
+    # Keep the muzzle, and open the gap at the brake rather than across the barrel.
+    split = max(1, w - 6)
+    recoil = (0, 1, 1, 2, 1, 1, 0, 0)
+    flash = (0, 0, 1, 2, 2, 1, 1, 0)
+    frames = []
+    for rec, fl in zip(recoil, flash):
+        c = gen.Canvas(w, h)
+        for y in range(h):
+            for x in range(w):
+                col = src.get(x, y)
+                if col[3] == 0:
+                    continue
+                c.set(x - rec if x < split else x, y, col)
+        if fl:
+            paint_muzzle(c, fl)
+        frames.append(c)
+    if bytes(frames[0].px) != bytes(src.px):
+        raise SystemExit("weapon frame 0 drifted from the generator still")
+    return frames
+
+
+def paint_muzzle(c, level):
+    cx, cy = c.w - 3, c.h // 2
+    rad = 1 + level
+    core = (255, 236, 196, 255)
+    mid = (232, 186, 110, 255)
+    for y in range(cy - rad - 1, cy + rad + 2):
+        for x in range(cx - rad, c.w):
+            d2 = (x - cx) ** 2 + (y - cy) ** 2
+            if d2 > rad * rad:
+                continue
+            c.set(x, y, core if d2 <= 1 else mid)
+
+
+def pulse_shot(base):
+    """Fit a generator shot onto the live 8x8 canvas and run a glint along it."""
+    fitted = base if base.w == 8 and base.h == 8 else fit_all([base], 8, 8)[0]
+    grey = to_grey(fitted)
+    frames = []
+    for i in range(8):
+        c = translate(grey, (i % 3) - 1, 1 if i % 2 else 0)
+        glint = 1 + (i % 5)
+        for y in range(c.h):
+            col = c.get(glint, y)
+            if col[3] == 0:
+                continue
+            c.set(glint, y, (255, 255, 255, 255))
+            if i % 2 == 0:
+                c.set(min(c.w - 1, glint + 1), y, (255, 255, 255, 255))
+        frames.append(c)
+    return frames
+
+
+def draw_bolter_shell():
+    """No generator shot exists for the bolter. Same 8x8 canvas as the other direct pictures."""
+    c = gen.Canvas(8, 8)
+    c.rect(1, 3, 2, 2, (146, 78, 48, 255))
+    c.rect(2, 2, 3, 4, gen.M_MID)
+    c.rect(3, 3, 2, 2, gen.M_LIGHT)
+    c.rect(5, 3, 2, 2, gen.M_RUST)
+    c.set(6, 3, gen.M_VIS_HI)
+    c.add_outline(gen.OUTLINE)
+    return c
+
+
+def save_named_shots(name, frames):
+    for i, g in enumerate(frames):
+        if g.w != 8 or g.h != 8:
+            raise SystemExit(f"{name} shot canvas {g.w}x{g.h}")
+        g.save(os.path.join(FRAMES, f"{name}_shot_{i}.png"))
+    sheet(frames, 12).save(os.path.join(PREVIEW, f"{name}_shot.png"))
+
+
+def save_weapon_fire(name, frames):
+    for i, g in enumerate(frames):
+        if g.w != frames[0].w or g.h != frames[0].h:
+            raise SystemExit(f"{name} fire canvas")
+        g.save(os.path.join(FRAMES, f"{name}_fire_{i}.png"))
+    sheet(frames, 3).save(os.path.join(PREVIEW, f"{name}_fire.png"))
+
+
+def bolter_compare():
+    wide = read_png(os.path.join(HERE, "preview", "sprites", "weapon_bolter.png"))
+    short = read_png(os.path.join(HERE, "preview", "sprites", "weapon_bolter_72x36.png"))
+    scale = 4
+    gap = 24
+    label_h = 28
+    width = gap + wide.w * scale + gap + short.w * scale + gap
+    height = gap + label_h + max(wide.h, short.h) * scale + gap
+    sheet_c = gen.Canvas(width, height, (20, 22, 28, 255))
+    txt = (220, 224, 232, 255)
+
+    def blit(src, ox, oy):
+        big = scale_nn(src, scale)
+        for y in range(big.h):
+            for x in range(big.w):
+                col = big.get(x, y)
+                if col[3]:
+                    sheet_c.set(ox + x, oy + y, col)
+
+    gen.draw_text(sheet_c, gap, 8, "116X56", txt, 2)
+    gen.draw_text(sheet_c, gap + wide.w * scale + gap, 8, "72X36", txt, 2)
+    blit(wide, gap, gap + label_h)
+    blit(short, gap + wide.w * scale + gap, gap + label_h)
+    path = os.path.join(PREVIEW, "bolter_compare.png")
+    sheet_c.save(path)
+    print(f"bolter compare {wide.w}x{wide.h} and {short.w}x{short.h} -> {path}")
+
+
 def paint_flash(c, level):
     # Muzzle sits on the right edge. The burst stays inside the canvas.
     cx, cy = c.w - 18, 118
@@ -500,6 +612,18 @@ def main():
             raise SystemExit("cannon shot canvas")
         g.save(os.path.join(FRAMES, f"cannon_shot_{i}.png"))
     sheet(shots, 12).save(os.path.join(PREVIEW, "cannon_shot.png"))
+
+    for name, maker in (
+        ("sniper", gen.make_weapon_sniper),
+        ("minigun", gen.make_weapon_minigun),
+        ("rocket", gen.make_weapon_rocket),
+    ):
+        save_weapon_fire(name, weapon_fire_frames(maker()))
+    save_named_shots("sniper", pulse_shot(gen.make_proj_sniper()))
+    save_named_shots("minigun", pulse_shot(gen.make_proj_minigun()))
+    save_named_shots("rocket", pulse_shot(gen.make_proj_rocket()))
+    save_named_shots("bolter", pulse_shot(draw_bolter_shell()))
+    bolter_compare()
 
     pod = read_png(POD)
     fires = cannon_frames(pod)

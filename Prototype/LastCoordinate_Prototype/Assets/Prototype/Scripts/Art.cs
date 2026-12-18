@@ -104,8 +104,10 @@ namespace LastCoordinate.Prototype
 
         public const int FrameCount = 8;
 
-        // Temporary, so a Playing session can show the cycles move. Not the final seconds per frame.
         public const float FramesPerSecond = 12f;
+
+        // Generator autocannon is 50px wide and the live pod is CannonPodLength, so these housings share that scale.
+        public static float WeaponPixelsPerUnit => 50f / CannonPodLength;
 
         // Rule A: the live still's canvas at 16 pixels per unit. Frame 0 is the sprite the still checks compare.
         // Eight PNGs, one cell each. A strip of those cells is the same pictures; the game does not load the strip.
@@ -154,9 +156,66 @@ namespace LastCoordinate.Prototype
         public static Sprite CannonShot() => BodyFrame("cannon_shot_0.png", CannonShotRows);
         public static Sprite CannonShotFrame(int frame) => frame <= 0 ? CannonShot() : BodyFrame($"cannon_shot_{frame}.png", CannonShotRows);
 
-        // Generator canvas, one unit wide. The boss scale stays 2.5, so the drawn width stays 2.5.
-        // Side padding is large: the opaque width is about 1.79 against the circle's 2.50.
-        // A ppu taken from that opaque width would change the drawn size, so it is not applied.
+        // Sniper, minigun, and rocket housings. The bolter housing waits on the 116x56 / 72x36 choice.
+        public static Sprite WeaponHousing(WeaponId id) => WeaponFire(id, 0);
+
+        public static Sprite WeaponFire(WeaponId id, int frame)
+        {
+            string name = HousingName(id);
+            if (name == null) return null;
+            string file = $"{name}_fire_{Mathf.Max(0, frame)}.png";
+            return LoadWeapon(file);
+        }
+
+        public static Sprite WeaponShot(WeaponId id)
+        {
+            switch (id)
+            {
+                case WeaponId.Cannons: return CannonShot();
+                case WeaponId.Sniper: return BodyFrame("sniper_shot_0.png", CannonShotRows);
+                case WeaponId.Minigun: return BodyFrame("minigun_shot_0.png", CannonShotRows);
+                case WeaponId.Bolter: return BodyFrame("bolter_shot_0.png", CannonShotRows);
+                case WeaponId.Rocket: return BodyFrame("rocket_shot_0.png", CannonShotRows);
+                default: return null;
+            }
+        }
+
+        public static Sprite WeaponShotFrame(WeaponId id, int frame)
+        {
+            if (frame <= 0) return WeaponShot(id);
+            switch (id)
+            {
+                case WeaponId.Cannons: return CannonShotFrame(frame);
+                case WeaponId.Sniper: return BodyFrame($"sniper_shot_{frame}.png", CannonShotRows);
+                case WeaponId.Minigun: return BodyFrame($"minigun_shot_{frame}.png", CannonShotRows);
+                case WeaponId.Bolter: return BodyFrame($"bolter_shot_{frame}.png", CannonShotRows);
+                case WeaponId.Rocket: return BodyFrame($"rocket_shot_{frame}.png", CannonShotRows);
+                default: return null;
+            }
+        }
+
+        static string HousingName(WeaponId id)
+        {
+            switch (id)
+            {
+                case WeaponId.Sniper: return "sniper";
+                case WeaponId.Minigun: return "minigun";
+                case WeaponId.Rocket: return "rocket";
+                default: return null;
+            }
+        }
+
+        static Sprite LoadWeapon(string file)
+        {
+            string key = "weapon/" + file;
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var sprite = LoadFrame(file, WeaponPixelsPerUnit);
+            if (sprite == null) return null;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        // Drawn width stays 2.5. The side still's opaque body is about 1.79 against the old circle.
         public static Sprite BossFront() => BossStill("boss_front.png");
         public static Sprite BossSide() => BossStill("boss_side.png");
         public static Sprite BossBack() => BossStill("boss_back.png");

@@ -1001,8 +1001,10 @@ namespace LastCoordinate.Prototype
         void ApplyFrames(float dt)
         {
             if (lineupActive) return;
+            SyncWeaponHousings();
             ApplyMechFrame(dt);
             ApplyCannonFrames(dt);
+            ApplyWeaponHousingFrames(dt);
             for (int i = 0; i < enemies.Count; i++)
                 if (!enemies[i].dead) ApplyEnemyFrame(enemies[i], dt);
             for (int i = 0; i < projectiles.Count; i++)
@@ -1061,6 +1063,73 @@ namespace LastCoordinate.Prototype
                 }
                 player.cannonFrame[i] = frame;
                 housing.sprite = Art.CannonFire(frame);
+            }
+        }
+
+        // Extra housings stay off the twin-cannon list, so the still check still sees exactly two pods.
+        // The barrel tip sits at 0.6 along the aim, which is where these shots already start.
+        void SyncWeaponHousings()
+        {
+            var wanted = new List<WeaponId>();
+            foreach (var w in player.weapons)
+            {
+                if (w.Id == WeaponId.Cannons || wanted.Contains(w.Id)) continue;
+                if (Art.WeaponHousing(w.Id) == null) continue;
+                wanted.Add(w.Id);
+            }
+            for (int i = player.weaponHousings.Count - 1; i >= 0; i--)
+            {
+                if (wanted.Contains(player.weaponHousings[i].id)) continue;
+                Destroy(player.weaponHousings[i].sr.gameObject);
+                player.weaponHousings.RemoveAt(i);
+            }
+            foreach (var id in wanted)
+            {
+                if (player.weaponHousings.Exists(h => h.id == id)) continue;
+                var sr = Art.MakeSprite(id + "Housing", Art.WeaponHousing(id), Color.white, player.AimPivot, 22);
+                var housing = new WeaponHousing { id = id, sr = sr };
+                PlaceWeaponHousing(housing);
+                player.weaponHousings.Add(housing);
+            }
+            foreach (var id in player.weaponFired)
+            {
+                var housing = player.weaponHousings.Find(h => h.id == id);
+                if (housing != null) housing.cycle = 0f;
+            }
+            player.weaponFired.Clear();
+        }
+
+        static void PlaceWeaponHousing(WeaponHousing housing)
+        {
+            float width = housing.sr.sprite.bounds.size.x;
+            housing.sr.transform.localPosition = new Vector3(0.6f - width * 0.5f, 0f, 0f);
+        }
+
+        void ApplyWeaponHousingFrames(float dt)
+        {
+            foreach (var housing in player.weaponHousings)
+            {
+                if (housing.cycle < 0f)
+                {
+                    housing.frame = 0;
+                    housing.sr.sprite = Art.WeaponHousing(housing.id);
+                    housing.sr.sortingOrder = 22;
+                    continue;
+                }
+                housing.cycle += dt;
+                int frame = Mathf.FloorToInt(housing.cycle * Art.FramesPerSecond);
+                if (frame >= Art.FrameCount || Art.WeaponFire(housing.id, frame) == null)
+                {
+                    housing.cycle = -1f;
+                    housing.frame = 0;
+                    housing.sr.sprite = Art.WeaponHousing(housing.id);
+                    housing.sr.sortingOrder = 22;
+                    continue;
+                }
+                housing.frame = frame;
+                housing.sr.sprite = Art.WeaponFire(housing.id, frame);
+                housing.sr.sortingOrder = 24;
+                PlaceWeaponHousing(housing);
             }
         }
 
@@ -1142,12 +1211,13 @@ namespace LastCoordinate.Prototype
 
         void ApplyShotFrame(Projectile p, float dt)
         {
-            if (p.dead || p.hostile || p.source != WeaponId.Cannons) return;
+            if (p.dead || p.hostile || !p.source.HasValue || Art.WeaponShot(p.source.Value) == null) return;
             p.age += dt;
             int frame = Mathf.FloorToInt(p.age * Art.FramesPerSecond) % Art.FrameCount;
             p.frame = frame;
             var sr = p.t.GetComponent<SpriteRenderer>();
-            if (sr != null) sr.sprite = Art.CannonShotFrame(frame);
+            var sprite = Art.WeaponShotFrame(p.source.Value, frame);
+            if (sr != null && sprite != null) sr.sprite = sprite;
         }
 
         static string SubjectName(EnemyKind kind)
@@ -1165,10 +1235,12 @@ namespace LastCoordinate.Prototype
         {
             var lines = new List<string>
             {
-                $"Frames {Art.FramesPerSecond:0}/s temporary",
+                $"Frames {Art.FramesPerSecond:0}/s",
                 $"Mech {player.facing} frame {player.frame}",
                 $"Cannon 0 frame {player.cannonFrame[0]}    Cannon 1 frame {player.cannonFrame[1]}"
             };
+            foreach (var housing in player.weaponHousings)
+                lines.Add($"{Weapon.DisplayName(housing.id)} frame {housing.frame}");
             var boss = LivingBoss();
             if (boss != null) lines.Add($"Boss {boss.facing} frame {boss.frame}");
             int shown = 0, extra = 0;
@@ -1185,12 +1257,12 @@ namespace LastCoordinate.Prototype
             for (int i = projectiles.Count - 1; i >= 0; i--)
             {
                 var p = projectiles[i];
-                if (p.dead || p.hostile || p.source != WeaponId.Cannons) continue;
-                if (shots >= 3) { moreShots++; continue; }
-                lines.Add($"Cannon shot frame {p.frame}");
+                if (p.dead || p.hostile || !p.source.HasValue) continue;
+                if (shots >= 4) { moreShots++; continue; }
+                lines.Add($"{Weapon.DisplayName(p.source.Value)} shot frame {p.frame}");
                 shots++;
             }
-            if (moreShots > 0) lines.Add($"+ {moreShots} cannon shots");
+            if (moreShots > 0) lines.Add($"+ {moreShots} shots");
             return string.Join("\n", lines);
         }
 
