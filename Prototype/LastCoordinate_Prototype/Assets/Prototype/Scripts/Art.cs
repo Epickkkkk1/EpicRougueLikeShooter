@@ -81,8 +81,56 @@ namespace LastCoordinate.Prototype
             "..2222..",
         };
 
-        public static Sprite MechBody() => Pixels("mech", MechRows);
-        public static Sprite NormalEnemy() => Pixels("normal-enemy", NormalEnemyRows);
+        static readonly string[] SolidRows =
+        {
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+            "1111111111111111",
+        };
+
+        public const int FrameCount = 8;
+
+        public const float FramesPerSecond = 12f;
+
+        // Generator autocannon is 50px wide and the live pod is CannonPodLength, so these housings share that scale.
+        public static float WeaponPixelsPerUnit => 50f / CannonPodLength;
+
+        // Rule A: the live still's canvas at 16 pixels per unit. Frame 0 is the sprite the still checks compare.
+        // Eight PNGs, one cell each. A strip of those cells is the same pictures; the game does not load the strip.
+        public static Sprite MechBody() => BodyFrame("mech_side_0.png", MechRows);
+        public static Sprite MechSide(int frame) => frame <= 0 ? MechBody() : BodyFrame($"mech_side_{frame}.png", MechRows);
+        public static Sprite MechFront() => BodyFrame("mech_front.png", MechRows);
+        public static Sprite MechBack() => BodyFrame("mech_back.png", MechRows);
+
+        public static Sprite NormalEnemy() => BodyFrame("hostile_side_0.png", NormalEnemyRows);
+        public static Sprite NormalSide(int frame) => frame <= 0 ? NormalEnemy() : BodyFrame($"hostile_side_{frame}.png", NormalEnemyRows);
+        public static Sprite HostileFront() => BodyFrame("hostile_front.png", NormalEnemyRows);
+        public static Sprite HostileBack() => BodyFrame("hostile_back.png", NormalEnemyRows);
+
+        public static Sprite EliteBody() => BodyFrame("elite_side_0.png", SolidRows);
+        public static Sprite EliteSide(int frame) => frame <= 0 ? EliteBody() : BodyFrame($"elite_side_{frame}.png", SolidRows);
+        public static Sprite EliteFront() => BodyFrame("elite_front.png", SolidRows);
+        public static Sprite EliteBack() => BodyFrame("elite_back.png", SolidRows);
+
+        public static Sprite RangedBody() => BodyFrame("ranged_side_0.png", SolidRows);
+        public static Sprite RangedSide(int frame) => frame <= 0 ? RangedBody() : BodyFrame($"ranged_side_{frame}.png", SolidRows);
+        public static Sprite RangedFront() => BodyFrame("ranged_front.png", SolidRows);
+        public static Sprite RangedBack() => BodyFrame("ranged_back.png", SolidRows);
+
         public static Sprite CannonHousing()
         {
             const string key = "cannon-pod";
@@ -98,7 +146,79 @@ namespace LastCoordinate.Prototype
             Cache[key] = sprite;
             return sprite;
         }
-        public static Sprite CannonShot() => Pixels("cannon-shot", CannonShotRows);
+
+        public static Sprite CannonFire(int frame)
+        {
+            if (frame <= 0) return CannonHousing();
+            return PodFrame($"cannon_fire_{frame}.png");
+        }
+
+        public static Sprite CannonShot() => BodyFrame("cannon_shot_0.png", CannonShotRows);
+        public static Sprite CannonShotFrame(int frame) => frame <= 0 ? CannonShot() : BodyFrame($"cannon_shot_{frame}.png", CannonShotRows);
+
+        // Sniper, minigun, and rocket housings. The bolter housing waits on the 116x56 / 72x36 choice.
+        public static Sprite WeaponHousing(WeaponId id) => WeaponFire(id, 0);
+
+        public static Sprite WeaponFire(WeaponId id, int frame)
+        {
+            string name = HousingName(id);
+            if (name == null) return null;
+            string file = $"{name}_fire_{Mathf.Max(0, frame)}.png";
+            return LoadWeapon(file);
+        }
+
+        public static Sprite WeaponShot(WeaponId id)
+        {
+            switch (id)
+            {
+                case WeaponId.Cannons: return CannonShot();
+                case WeaponId.Sniper: return BodyFrame("sniper_shot_0.png", CannonShotRows);
+                case WeaponId.Minigun: return BodyFrame("minigun_shot_0.png", CannonShotRows);
+                case WeaponId.Bolter: return BodyFrame("bolter_shot_0.png", CannonShotRows);
+                case WeaponId.Rocket: return BodyFrame("rocket_shot_0.png", CannonShotRows);
+                default: return null;
+            }
+        }
+
+        public static Sprite WeaponShotFrame(WeaponId id, int frame)
+        {
+            if (frame <= 0) return WeaponShot(id);
+            switch (id)
+            {
+                case WeaponId.Cannons: return CannonShotFrame(frame);
+                case WeaponId.Sniper: return BodyFrame($"sniper_shot_{frame}.png", CannonShotRows);
+                case WeaponId.Minigun: return BodyFrame($"minigun_shot_{frame}.png", CannonShotRows);
+                case WeaponId.Bolter: return BodyFrame($"bolter_shot_{frame}.png", CannonShotRows);
+                case WeaponId.Rocket: return BodyFrame($"rocket_shot_{frame}.png", CannonShotRows);
+                default: return null;
+            }
+        }
+
+        static string HousingName(WeaponId id)
+        {
+            switch (id)
+            {
+                case WeaponId.Sniper: return "sniper";
+                case WeaponId.Minigun: return "minigun";
+                case WeaponId.Rocket: return "rocket";
+                default: return null;
+            }
+        }
+
+        static Sprite LoadWeapon(string file)
+        {
+            string key = "weapon/" + file;
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var sprite = LoadFrame(file, WeaponPixelsPerUnit);
+            if (sprite == null) return null;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        // Drawn width stays 2.5. The side still's opaque body is about 1.79 against the old circle.
+        public static Sprite BossFront() => BossStill("boss_front.png");
+        public static Sprite BossSide() => BossStill("boss_side.png");
+        public static Sprite BossBack() => BossStill("boss_back.png");
 
         public static Sprite Circle(int size = 16) => Shape("circle" + size, size, (x, y) =>
         {
@@ -192,6 +312,63 @@ namespace LastCoordinate.Prototype
             sr.color = color;
             sr.sortingOrder = order;
             return sr;
+        }
+
+        static Sprite BodyFrame(string file, string[] fallback)
+        {
+            string key = "frame/" + file;
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var sprite = LoadFrame(file, PixelsPerUnit);
+            if (sprite != null)
+            {
+                Cache[key] = sprite;
+                return sprite;
+            }
+            return Pixels(key, fallback);
+        }
+
+        static Sprite PodFrame(string file)
+        {
+            string key = "pod/" + file;
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var path = Path.Combine(Application.streamingAssetsPath, "frames", file);
+            if (!File.Exists(path)) return CannonHousing();
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(File.ReadAllBytes(path))) return CannonHousing();
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            float ppu = tex.width / CannonPodLength;
+            var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        static Sprite BossStill(string file)
+        {
+            string key = "boss/" + file;
+            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var path = Path.Combine(Application.streamingAssetsPath, "frames", file);
+            if (!File.Exists(path)) return Circle();
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(File.ReadAllBytes(path))) return Circle();
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            // One unit wide before the body's 2.5 scale, so every facing draws 2.5 across.
+            float ppu = tex.width;
+            var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
+            Cache[key] = sprite;
+            return sprite;
+        }
+
+        static Sprite LoadFrame(string file, float ppu)
+        {
+            var path = Path.Combine(Application.streamingAssetsPath, "frames", file);
+            if (!File.Exists(path)) return null;
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(File.ReadAllBytes(path))) return null;
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
         }
 
         static Sprite Pixels(string key, string[] rows)

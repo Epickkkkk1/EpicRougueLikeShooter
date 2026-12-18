@@ -3,6 +3,14 @@ using UnityEngine;
 
 namespace LastCoordinate.Prototype
 {
+    public class WeaponHousing
+    {
+        public WeaponId id;
+        public SpriteRenderer sr;
+        public float cycle = -1f;
+        public int frame;
+    }
+
     public class PlayerStats
     {
         public float maxHp = 100f;
@@ -36,7 +44,11 @@ namespace LastCoordinate.Prototype
         public readonly Transform t;
         public readonly SpriteRenderer body;
         public readonly List<SpriteRenderer> housings = new List<SpriteRenderer>();
+        public readonly List<WeaponHousing> weaponHousings = new List<WeaponHousing>();
+        public readonly List<WeaponId> weaponFired = new List<WeaponId>();
         readonly Transform aimPivot;
+
+        public Transform AimPivot => aimPivot;
 
         public Vector2 pos, prevPos, aimDir = Vector2.right, aimPoint;
         public float hp, hurtLockout, ultCharge, overdriveLeft, damageTaken;
@@ -50,6 +62,22 @@ namespace LastCoordinate.Prototype
 
         public int pierceBonus;
         public bool pierceCardOffered;
+
+        public float animTime;
+        public int frame;
+        public string facing = "side +x";
+        public readonly float[] cannonCycle = { -1f, -1f };
+        public readonly int[] cannonFrame = { 0, 0 };
+
+        public void NoteCannonFired(int side)
+        {
+            if (side >= 0 && side < cannonCycle.Length) cannonCycle[side] = 0f;
+        }
+
+        public void NoteWeaponFired(WeaponId id)
+        {
+            if (!weaponFired.Contains(id)) weaponFired.Add(id);
+        }
 
         public bool OverdriveActive => overdriveLeft > 0f;
         public bool Dashing => dashLeft > 0f;

@@ -94,9 +94,12 @@ namespace LastCoordinate.Prototype
             {
                 gm.SpawnBullet(p.CannonMuzzle(0), p.aimDir, 14f, Damage(level) * p.DamageMult, TravelRange, pierce, HitRadius, color, DrawSize, source: Id, sprite: Art.CannonShot());
                 gm.SpawnBullet(p.CannonMuzzle(1), p.aimDir, 14f, Damage(level) * p.DamageMult, TravelRange, pierce, HitRadius, color, DrawSize, source: Id, sprite: Art.CannonShot());
+                p.NoteCannonFired(0);
+                p.NoteCannonFired(1);
                 return;
             }
             gm.SpawnBullet(p.CannonMuzzle(side), p.aimDir, 14f, Damage(level) * p.DamageMult, TravelRange, pierce, HitRadius, color, DrawSize, source: Id, sprite: Art.CannonShot());
+            p.NoteCannonFired(side);
             side = 1 - side;
         }
     }
@@ -117,8 +120,11 @@ namespace LastCoordinate.Prototype
             $"{Damage(l):0} dmg, {1f / Cooldown(l):0.00} shots/s, pierce {Pierce(l) + pierceBonus}, travel range {TravelRange:0.#}";
         protected override float Cooldown(int l) => Decay(1.8f, 0.9f, l);
 
-        protected override void Fire(Player p, GameManager gm) =>
-            gm.SpawnBullet(p.pos + p.aimDir * 0.6f, p.aimDir, 32f, Damage(level) * p.DamageMult, TravelRange, Pierce(level) + p.pierceBonus, HitRadius, new Color(0.7f, 1f, 1f), DrawSize, source: Id);
+        protected override void Fire(Player p, GameManager gm)
+        {
+            gm.SpawnBullet(p.pos + p.aimDir * 0.6f, p.aimDir, 32f, Damage(level) * p.DamageMult, TravelRange, Pierce(level) + p.pierceBonus, HitRadius, new Color(0.7f, 1f, 1f), DrawSize, source: Id, sprite: Art.WeaponShot(Id));
+            p.NoteWeaponFired(Id);
+        }
     }
 
     public class Minigun : Weapon
@@ -140,7 +146,8 @@ namespace LastCoordinate.Prototype
         {
             float spread = Random.Range(-10f, 10f);
             var dir = (Vector2)(Quaternion.Euler(0f, 0f, spread) * p.aimDir);
-            gm.SpawnBullet(p.pos + dir * 0.6f, dir, 18f, Damage(level) * p.DamageMult, TravelRange, p.pierceBonus, HitRadius, new Color(1f, 0.8f, 0.4f), DrawSize, source: Id);
+            gm.SpawnBullet(p.pos + dir * 0.6f, dir, 18f, Damage(level) * p.DamageMult, TravelRange, p.pierceBonus, HitRadius, new Color(1f, 0.8f, 0.4f), DrawSize, source: Id, sprite: Art.WeaponShot(Id));
+            p.NoteWeaponFired(Id);
         }
     }
 
@@ -160,8 +167,11 @@ namespace LastCoordinate.Prototype
             $"{Damage(l):0} dmg, {1f / Cooldown(l):0.0} shots/s, blast {Blast(l):0.0}, travel range {TravelRange:0.#}";
         protected override float Cooldown(int l) => Decay(0.55f, 0.92f, l);
 
-        protected override void Fire(Player p, GameManager gm) =>
-            gm.SpawnBullet(p.pos + p.aimDir * 0.6f, p.aimDir, 15f, Damage(level) * p.DamageMult, TravelRange, 0, HitRadius, new Color(1f, 0.5f, 0.3f), DrawSize, Blast(level), source: Id);
+        protected override void Fire(Player p, GameManager gm)
+        {
+            gm.SpawnBullet(p.pos + p.aimDir * 0.6f, p.aimDir, 15f, Damage(level) * p.DamageMult, TravelRange, 0, HitRadius, new Color(1f, 0.5f, 0.3f), DrawSize, Blast(level), source: Id, sprite: Art.WeaponShot(Id));
+            p.NoteWeaponFired(Id);
+        }
     }
 
     public class RocketLauncher : Weapon
@@ -186,7 +196,8 @@ namespace LastCoordinate.Prototype
         {
             float detonationRange = Mathf.Clamp(Vector2.Distance(p.pos, p.aimPoint), MinDetonationRange, MaxDetonationRange);
             // Detonation range is measured from the mech; the rocket starts at the muzzle.
-            gm.SpawnBullet(p.pos + p.aimDir * MuzzleOffset, p.aimDir, 11f, Damage(level) * p.DamageMult, detonationRange - MuzzleOffset, 0, HitRadius, new Color(1f, 0.35f, 0.2f), DrawSize, Blast(level), explodeAtEnd: true, source: Id);
+            gm.SpawnBullet(p.pos + p.aimDir * MuzzleOffset, p.aimDir, 11f, Damage(level) * p.DamageMult, detonationRange - MuzzleOffset, 0, HitRadius, new Color(1f, 0.35f, 0.2f), DrawSize, Blast(level), explodeAtEnd: true, source: Id, sprite: Art.WeaponShot(Id));
+            p.NoteWeaponFired(Id);
         }
     }
 }

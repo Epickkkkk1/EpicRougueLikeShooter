@@ -17,6 +17,10 @@ namespace LastCoordinate.Prototype
         public float flash;
         public int xp;
         public bool dead;
+        public Vector2 facingVel;
+        public float animTime;
+        public int frame;
+        public string facing = "side +x";
         public SpriteRenderer barBack, barFill;
         public float barWidth;
     }
@@ -30,6 +34,8 @@ namespace LastCoordinate.Prototype
         public bool hostile, explodeAtEnd, dead, expired, hitAny, wouldHitAtDrawnRadius, fan;
         public WeaponId? source;
         public HashSet<Enemy> hits, closePasses;
+        public float age;
+        public int frame;
     }
 
     public class ShotStats
